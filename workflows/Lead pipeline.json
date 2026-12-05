@@ -1,0 +1,298 @@
+{
+  "name": "Lead pipeline",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -32
+      ],
+      "id": "de94890f-816e-4953-b741-15dfec12604c",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e7374f7f-a089-4ba7-b7cc-f19e86fd6416",
+              "name": "company",
+              "value": "Pixel Forge Studio",
+              "type": "string"
+            },
+            {
+              "id": "cb223439-6d24-4a7e-87f6-929e238be12a",
+              "name": "website",
+              "value": "https://example.com",
+              "type": "string"
+            },
+            {
+              "id": "1d0987f7-8f30-497d-8e06-a447de0091a6",
+              "name": "description",
+              "value": "Небольшая веб-студия из Киева, делает сайты и лендинги для малого бизнеса, ищет клиентов через рекомендации.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        176,
+        -32
+      ],
+      "id": "5f772197-9d2b-4642-9a3d-8064ca71d68b",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Ты оцениваешь лидов для агентства маркетинговой автоматизации.\nКомпания: {{ $json.company }}\nОписание: {{ $json.description }}\n\nВерни ТОЛЬКО JSON без пояснений:\n{\"score\": число 1-10, \"reason\": \"одно предложение\", \"email\": \"короткое персонализированное письмо до 80 слов\"}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        400,
+        -32
+      ],
+      "id": "f99fe37b-d7b2-45d3-acfb-1e1fe553520b",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        336,
+        176
+      ],
+      "id": "dbb69288-0f04-4729-8d15-de423d535c99",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "k4crgsjvBWfFhhEb",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.text || '';\nconst clean = raw.replace(/```json|```/g, '').trim();\n\nlet parsed;\nlet parseError = false;\ntry {\n  parsed = JSON.parse(clean);\n} catch (e) {\n  parsed = { score: 0, reason: 'LLM returned invalid JSON', email: '' };\n  parseError = true;\n}\n\nconst lead = $('Edit Fields').item.json;\nconst score = Number(parsed.score) || 0;\n\nreturn {\n  json: {\n    company: lead.company,\n    website: lead.website,\n    description: lead.description,\n    score,\n    reason: parsed.reason || '',\n    email: parsed.email || '',\n    status: score >= 7 ? 'hot' : 'cold',\n    parse_error: parseError\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        -32
+      ],
+      "id": "e1f17ee7-18ca-4e57-a88b-9be4bd496d27",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appj4tw3weEDJ5EWZ",
+          "mode": "list",
+          "cachedResultName": "Leads base",
+          "cachedResultUrl": "https://airtable.com/appj4tw3weEDJ5EWZ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbl1SjLL0U3u2LgtC",
+          "mode": "list",
+          "cachedResultName": "leads",
+          "cachedResultUrl": "https://airtable.com/appj4tw3weEDJ5EWZ/tbl1SjLL0U3u2LgtC"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company": "={{ $json.company }}",
+            "Website": "={{ $json.website }}",
+            "Description": "={{ $json.description }}",
+            "Score": "={{ $json.score }}",
+            "Reason": "={{ $json.reason }}",
+            "Email draft": "={{ $json.email }}",
+            "Status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Reason",
+              "displayName": "Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email draft",
+              "displayName": "Email draft",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        976,
+        -32
+      ],
+      "id": "564e9023-27c0-494c-9047-eb7d1912604e",
+      "name": "Create a record",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "S6JjqtsNYWUX4IS9",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Create a record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4acc05c7-1d6f-41a5-9cd1-c92a34ed5ea7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "154fdc6bbf1a13008d45076070c0a1b2851b03611b6d4a7a04d5714964550c0b"
+  },
+  "nodeGroups": [],
+  "id": "SH3vbm1HzZoYGxgr",
+  "tags": []
+}
