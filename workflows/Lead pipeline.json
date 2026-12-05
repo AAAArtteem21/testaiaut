@@ -18,20 +18,20 @@
           "assignments": [
             {
               "id": "e7374f7f-a089-4ba7-b7cc-f19e86fd6416",
-              "name": "company",
-              "value": "Pixel Forge Studio",
+              "name": "=company",
+              "value": "={{ $json.fields.Name }}",
               "type": "string"
             },
             {
               "id": "cb223439-6d24-4a7e-87f6-929e238be12a",
               "name": "website",
-              "value": "https://example.com",
+              "value": "={{ $json.fields.Website }}",
               "type": "string"
             },
             {
               "id": "1d0987f7-8f30-497d-8e06-a447de0091a6",
-              "name": "description",
-              "value": "Небольшая веб-студия из Киева, делает сайты и лендинги для малого бизнеса, ищет клиентов через рекомендации.",
+              "name": "=description",
+              "value": "={{ $json.fields.Description }}",
               "type": "string"
             }
           ]
@@ -41,7 +41,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        176,
+        400,
         -32
       ],
       "id": "5f772197-9d2b-4642-9a3d-8064ca71d68b",
@@ -50,13 +50,16 @@
     {
       "parameters": {
         "promptType": "define",
-        "text": "=Ты оцениваешь лидов для агентства маркетинговой автоматизации.\nКомпания: {{ $json.company }}\nОписание: {{ $json.description }}\n\nВерни ТОЛЬКО JSON без пояснений:\n{\"score\": число 1-10, \"reason\": \"одно предложение\", \"email\": \"короткое персонализированное письмо до 80 слов\"}",
-        "batching": {}
+        "text": "=Ты оцениваешь лидов для агентства маркетинговой автоматизации (n8n, CRM, AI-агенты).\n\nКомпания: {{ $json.company }}\nОписание: {{ $json.description }}\n\nВыставь баллы по критериям. Опирайся только на текст описания, ничего не придумывай. Если информации нет, ставь 0.\n\n- size (0-3): число сотрудников или клиентов/студентов. 1 человек = 0, 2-20 = 1, 20-100 = 2, 100+ или тысячи клиентов = 3\n- ads (0-2): нет рекламы = 0, пассивное присутствие (соцсети, рекомендации) = 1, активные рекламные кампании = 2\n- manual (0-3): прямо упомянуты ручные процессы, звонки, Excel/Google Sheets, отсутствие CRM или потеря лидов = 3, иначе 0\n- volume (0-2): объём входящих лидов. Не указан = 0, средний = 1, высокий или регулярные кампании и вебинары = 2\n\nВерни ТОЛЬКО JSON без markdown:\n{\"size\": 0, \"ads\": 0, \"manual\": 0, \"volume\": 0, \"reason\": \"одно предложение\", \"email\": \"письмо до 80 слов с конкретной болью компании\"}",
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 10000
+        }
       },
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.9,
       "position": [
-        400,
+        624,
         -32
       ],
       "id": "f99fe37b-d7b2-45d3-acfb-1e1fe553520b",
@@ -70,7 +73,7 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
       "typeVersion": 1,
       "position": [
-        336,
+        560,
         176
       ],
       "id": "dbb69288-0f04-4729-8d15-de423d535c99",
@@ -84,12 +87,13 @@
     },
     {
       "parameters": {
-        "jsCode": "const raw = $json.text || '';\nconst clean = raw.replace(/```json|```/g, '').trim();\n\nlet parsed;\nlet parseError = false;\ntry {\n  parsed = JSON.parse(clean);\n} catch (e) {\n  parsed = { score: 0, reason: 'LLM returned invalid JSON', email: '' };\n  parseError = true;\n}\n\nconst lead = $('Edit Fields').item.json;\nconst score = Number(parsed.score) || 0;\n\nreturn {\n  json: {\n    company: lead.company,\n    website: lead.website,\n    description: lead.description,\n    score,\n    reason: parsed.reason || '',\n    email: parsed.email || '',\n    status: score >= 7 ? 'hot' : 'cold',\n    parse_error: parseError\n  }\n};"
+        "mode": "runOnceForEachItem",
+        "jsCode": "const HOT_THRESHOLD = 5;\n\nconst raw = $json.text || '';\nconst clean = raw.replace(/```json|```/g, '').trim();\n\nlet p;\nlet parseError = false;\ntry {\n  p = JSON.parse(clean);\n} catch (e) {\n  p = { size: 0, ads: 0, manual: 0, volume: 0, reason: 'LLM returned invalid JSON', email: '' };\n  parseError = true;\n}\n\nconst clamp = (v, max) => Math.min(Math.max(Number(v) || 0, 0), max);\nconst score = clamp(p.size, 3) + clamp(p.ads, 2) + clamp(p.manual, 3) + clamp(p.volume, 2);\n\nconst lead = $('Edit Fields').all()[$itemIndex].json;\n\nreturn {\n  json: {\n    company: lead.company,\n    website: lead.website,\n    description: lead.description,\n    score,\n    reason: p.reason || '',\n    email: p.email || '',\n    status: score >= HOT_THRESHOLD ? 'hot' : 'cold',\n    parse_error: parseError\n  }\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        752,
+        976,
         -32
       ],
       "id": "e1f17ee7-18ca-4e57-a88b-9be4bd496d27",
@@ -97,7 +101,75 @@
     },
     {
       "parameters": {
-        "operation": "create",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appj4tw3weEDJ5EWZ",
+          "mode": "list",
+          "cachedResultName": "Leads base",
+          "cachedResultUrl": "https://airtable.com/appj4tw3weEDJ5EWZ"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblQIYI6vaGkfwBmY",
+          "mode": "list",
+          "cachedResultName": "Companies",
+          "cachedResultUrl": "https://airtable.com/appj4tw3weEDJ5EWZ/tblQIYI6vaGkfwBmY"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        176,
+        -32
+      ],
+      "id": "728ad05f-368a-459a-9ef8-07c29514fb80",
+      "name": "Search records",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "S6JjqtsNYWUX4IS9",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "77e1a407-ff6b-4981-9d60-776bf4bee657",
+              "leftValue": "={{ $json.fields.Status }}",
+              "rightValue": "hot",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1424,
+        -32
+      ],
+      "id": "1f2242a7-cecd-4e27-9e64-d834f3170d6a",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
         "base": {
           "__rl": true,
           "value": "appj4tw3weEDJ5EWZ",
@@ -123,7 +195,9 @@
             "Email draft": "={{ $json.email }}",
             "Status": "={{ $json.status }}"
           },
-          "matchingColumns": [],
+          "matchingColumns": [
+            "Website"
+          ],
           "schema": [
             {
               "id": "Company",
@@ -211,15 +285,39 @@
       "type": "n8n-nodes-base.airtable",
       "typeVersion": 2.2,
       "position": [
-        976,
+        1200,
         -32
       ],
       "id": "564e9023-27c0-494c-9047-eb7d1912604e",
-      "name": "Create a record",
+      "name": "Create or update a record",
       "credentials": {
         "airtableTokenApi": {
           "id": "S6JjqtsNYWUX4IS9",
           "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "1830775158",
+        "text": "=🔥 Горячий лид: {{ $json.fields.Company }} Скор: {{ $json.fields.Score }} Причина: {{ $json.fields.Reason }} {{ $json.fields.Website }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1648,
+        -113.31574950396504
+      ],
+      "id": "2235baf0-6063-4f46-99b0-79cf1cb70e8a",
+      "name": "Send a text message",
+      "webhookId": "f56231da-60e3-48cc-8cc7-e14240585e63",
+      "credentials": {
+        "telegramApi": {
+          "id": "yY2D49CFE2JQ6TSa",
+          "name": "Telegram account"
         }
       }
     }
@@ -230,7 +328,7 @@
       "main": [
         [
           {
-            "node": "Edit Fields",
+            "node": "Search records",
             "type": "main",
             "index": 0
           }
@@ -274,7 +372,40 @@
       "main": [
         [
           {
-            "node": "Create a record",
+            "node": "Create or update a record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or update a record": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
             "type": "main",
             "index": 0
           }
@@ -287,7 +418,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "4acc05c7-1d6f-41a5-9cd1-c92a34ed5ea7",
+  "versionId": "8ffa6a74-7f66-4b50-9f35-818fac588925",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "154fdc6bbf1a13008d45076070c0a1b2851b03611b6d4a7a04d5714964550c0b"
