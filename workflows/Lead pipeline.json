@@ -6,51 +6,16 @@
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
-        -48,
-        -32
+        -208,
+        48
       ],
       "id": "de94890f-816e-4953-b741-15dfec12604c",
       "name": "When clicking ‘Execute workflow’"
     },
     {
       "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "e7374f7f-a089-4ba7-b7cc-f19e86fd6416",
-              "name": "=company",
-              "value": "={{ $json.fields.Name }}",
-              "type": "string"
-            },
-            {
-              "id": "cb223439-6d24-4a7e-87f6-929e238be12a",
-              "name": "website",
-              "value": "={{ $json.fields.Website }}",
-              "type": "string"
-            },
-            {
-              "id": "1d0987f7-8f30-497d-8e06-a447de0091a6",
-              "name": "=description",
-              "value": "={{ $json.fields.Description }}",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.5,
-      "position": [
-        400,
-        -32
-      ],
-      "id": "5f772197-9d2b-4642-9a3d-8064ca71d68b",
-      "name": "Edit Fields"
-    },
-    {
-      "parameters": {
         "promptType": "define",
-        "text": "=Ты оцениваешь лидов для агентства маркетинговой автоматизации (n8n, CRM, AI-агенты).\n\nКомпания: {{ $json.company }}\nОписание: {{ $json.description }}\n\nВыставь баллы по критериям. Опирайся только на текст описания, ничего не придумывай. Если информации нет, ставь 0.\n\n- size (0-3): число сотрудников или клиентов/студентов. 1 человек = 0, 2-20 = 1, 20-100 = 2, 100+ или тысячи клиентов = 3\n- ads (0-2): нет рекламы = 0, пассивное присутствие (соцсети, рекомендации) = 1, активные рекламные кампании = 2\n- manual (0-3): прямо упомянуты ручные процессы, звонки, Excel/Google Sheets, отсутствие CRM или потеря лидов = 3, иначе 0\n- volume (0-2): объём входящих лидов. Не указан = 0, средний = 1, высокий или регулярные кампании и вебинары = 2\n\nВерни ТОЛЬКО JSON без markdown:\n{\"size\": 0, \"ads\": 0, \"manual\": 0, \"volume\": 0, \"reason\": \"одно предложение\", \"email\": \"письмо до 80 слов с конкретной болью компании\"}",
+        "text": "=Ты пишешь письма для агентства маркетинговой автоматизации (n8n, CRM, AI-агенты).\n\nКомпания: {{ $json.company }}\nОписание сайта: {{ $json.description }}\n\nНапиши короткое письмо на русском, до 80 слов. Упоминай только факты из описания и признаков. Не придумывай про Excel, CRM, ручные процессы или потерю клиентов. Предложи, чем мы можем помочь.\n\nВерни ТОЛЬКО JSON без markdown:\n{\"email\": \"текст письма\"}",
         "batching": {
           "batchSize": 1,
           "delayBetweenBatches": 10000
@@ -59,7 +24,7 @@
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.9,
       "position": [
-        624,
+        768,
         -32
       ],
       "id": "f99fe37b-d7b2-45d3-acfb-1e1fe553520b",
@@ -68,13 +33,15 @@
     {
       "parameters": {
         "model": "openai/gpt-oss-120b",
-        "options": {}
+        "options": {
+          "temperature": 0
+        }
       },
       "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
       "typeVersion": 1,
       "position": [
-        560,
-        176
+        688,
+        240
       ],
       "id": "dbb69288-0f04-4729-8d15-de423d535c99",
       "name": "Groq Chat Model",
@@ -88,50 +55,16 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const HOT_THRESHOLD = 5;\n\nconst raw = $json.text || '';\nconst clean = raw.replace(/```json|```/g, '').trim();\n\nlet p;\nlet parseError = false;\ntry {\n  p = JSON.parse(clean);\n} catch (e) {\n  p = { size: 0, ads: 0, manual: 0, volume: 0, reason: 'LLM returned invalid JSON', email: '' };\n  parseError = true;\n}\n\nconst clamp = (v, max) => Math.min(Math.max(Number(v) || 0, 0), max);\nconst score = clamp(p.size, 3) + clamp(p.ads, 2) + clamp(p.manual, 3) + clamp(p.volume, 2);\n\nconst lead = $('Edit Fields').all()[$itemIndex].json;\n\nreturn {\n  json: {\n    company: lead.company,\n    website: lead.website,\n    description: lead.description,\n    score,\n    reason: p.reason || '',\n    email: p.email || '',\n    status: score >= HOT_THRESHOLD ? 'hot' : 'cold',\n    parse_error: parseError\n  }\n};"
+        "jsCode": "const HOT_THRESHOLD = 5;\n\nconst raw = $json.text || '';\nconst clean = raw.replace(/```json|```/g, '').trim();\n\nlet p;\nlet parseError = false;\ntry {\n  p = JSON.parse(clean);\n} catch (e) {\n  p = { email: '' };\n  parseError = true;\n}\n\nconst f = $('Enrich site').all()[$itemIndex].json;\n\nconst scale = f.network ? 3 : f.center ? 1 : 0;\nconst marketing = Math.min((f.promo ? 2 : 0) + (f.social ? 1 : 0), 3);\nconst flow = Math.min((f.booking ? 2 : 0) + (f.messenger ? 1 : 0), 3);\nconst score = scale + marketing + flow;\n\nconst reason = f.site_ok\n  ? `Баллы: scale ${scale}, marketing ${marketing}, flow ${flow}. ${f.description.split('Признаки:')[1] ? 'Признаки:' + f.description.split('Признаки:')[1] : ''}`.trim()\n  : 'Сайт недоступен или не удалось прочитать.';\n\nreturn {\n  json: {\n    company: f.company,\n    website: f.website,\n    description: f.description,\n    score,\n    reason,\n    email: f.site_ok ? (p.email || '') : '',\n    status: score >= HOT_THRESHOLD ? 'hot' : 'cold',\n    parse_error: parseError\n  }\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        976,
-        -32
+        1024,
+        -64
       ],
       "id": "e1f17ee7-18ca-4e57-a88b-9be4bd496d27",
       "name": "Code in JavaScript"
-    },
-    {
-      "parameters": {
-        "operation": "search",
-        "base": {
-          "__rl": true,
-          "value": "appj4tw3weEDJ5EWZ",
-          "mode": "list",
-          "cachedResultName": "Leads base",
-          "cachedResultUrl": "https://airtable.com/appj4tw3weEDJ5EWZ"
-        },
-        "table": {
-          "__rl": true,
-          "value": "tblQIYI6vaGkfwBmY",
-          "mode": "list",
-          "cachedResultName": "Companies",
-          "cachedResultUrl": "https://airtable.com/appj4tw3weEDJ5EWZ/tblQIYI6vaGkfwBmY"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2.2,
-      "position": [
-        176,
-        -32
-      ],
-      "id": "728ad05f-368a-459a-9ef8-07c29514fb80",
-      "name": "Search records",
-      "credentials": {
-        "airtableTokenApi": {
-          "id": "S6JjqtsNYWUX4IS9",
-          "name": "Airtable Personal Access Token account"
-        }
-      }
     },
     {
       "parameters": {
@@ -335,11 +268,144 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
       "position": [
-        -48,
-        -160
+        -272,
+        -128
       ],
       "id": "435d2904-1424-43cc-9e0c-2bafe37503e0",
       "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://overpass-api.de/api/interpreter",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "lead-gen-test/1.0 (zav.21032009@gmail.com)"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "data",
+              "value": "[out:json][timeout:25]; area[\"name:en\"=\"Kyiv\"][\"boundary\"=\"administrative\"][\"admin_level\"=\"4\"]->.a; nwr[\"amenity\"=\"dentist\"][\"website\"](area.a); out tags 8;"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -32,
+        -16
+      ],
+      "id": "f921c12b-1ac1-4535-a805-2e7fd21d008c",
+      "name": "HTTP Request",
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "elements",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        -16
+      ],
+      "id": "fe6bb050-04f5-44fa-b725-b5d05635fef9",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "url": "={{ ($json.website.startsWith('http') ? $json.website : 'https://' + $json.website).replace(/^(https?:\\/\\/[^\\/]+).*$/, '$1') }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "uk,ru;q=0.9,en;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        -16
+      ],
+      "id": "71dd0937-3429-47bf-b54c-432353362e05",
+      "name": "HTTP Request1",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2791651d-6fc1-49bd-aaa2-f3ad804b62c9",
+              "name": "company",
+              "value": "={{ $json.tags.name }}",
+              "type": "string"
+            },
+            {
+              "id": "9d1e951c-a3c7-4fb3-85a1-ff513489fd59",
+              "name": "website",
+              "value": "={{ $json.tags.website }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        304,
+        -16
+      ],
+      "id": "e90b2d98-ff73-47d2-a387-62cf6db4ae64",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead = $('Edit Fields').all()[$itemIndex].json;\nconst raw = typeof $json.data === 'string' ? $json.data : '';\nconst ok = raw.length > 0 && !raw.includes('\\uFFFD');\n\nconst html = raw.replace(/<script[\\s\\S]*?<\\/script>|<style[\\s\\S]*?<\\/style>/gi, '');\nconst pick = (re) => { const m = html.match(re); return m ? m[1].trim() : ''; };\n\nconst title = ok ? pick(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) : '';\nconst meta = ok\n  ? (pick(/<meta[^>]+name=[\"']description[\"'][^>]+content=[\"']([^\"']*)[\"']/i) ||\n     pick(/<meta[^>]+content=[\"']([^\"']*)[\"'][^>]+name=[\"']description[\"']/i))\n  : '';\n\nconst has = (re) => ok && re.test(html);\n\nconst network = has(/(мереж[аиіу]|сеть)\\s+(стоматолог|клінік|клиник|центр)|філіал|филиал/i);\nconst center = ok && /центр|поліклінік|поликлиник/i.test(`${lead.company} ${title} ${meta}`);\nconst promo = has(/акці|знижк|безкоштовн|бесплатн|скидк/i);\nconst booking = has(/записатис|записуйтес|записаться|запис\\s+на|онлайн-?\\s?запис|appointment|booking/i);\nconst social = has(/instagram\\.com|facebook\\.com|tiktok\\.com|youtube\\.com/i);\nconst messenger = has(/viber|t\\.me\\/|telegram|whatsapp|wa\\.me/i);\n\nconst labels = [];\nif (network) labels.push('сеть или филиалы');\nelse if (center) labels.push('центр или поликлиника');\nif (promo) labels.push('акции или бесплатная консультация');\nif (booking) labels.push('онлайн-запись');\nif (social) labels.push('соцсети');\nif (messenger) labels.push('мессенджеры');\n\nconst base = [title, meta].filter(Boolean).join('. ').replace(/\\s+/g, ' ').slice(0, 300);\nconst description = ok\n  ? `${base || 'без описания'}. Признаки: ${labels.length ? labels.join(', ') : 'не найдены'}.`\n  : 'Сайт недоступен или не удалось прочитать.';\n\nreturn {\n  json: {\n    company: lead.company,\n    website: lead.website,\n    description,\n    site_ok: ok,\n    network, center, promo, booking, social, messenger\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        -16
+      ],
+      "id": "f6810aa3-542b-487c-838f-9f3ad380c678",
+      "name": "Enrich site"
     }
   ],
   "pinData": {},
@@ -348,18 +414,7 @@
       "main": [
         [
           {
-            "node": "Search records",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Edit Fields": {
-      "main": [
-        [
-          {
-            "node": "Basic LLM Chain",
+            "node": "HTTP Request",
             "type": "main",
             "index": 0
           }
@@ -399,17 +454,6 @@
         ]
       ]
     },
-    "Search records": {
-      "main": [
-        [
-          {
-            "node": "Edit Fields",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Create or update a record": {
       "main": [
         [
@@ -436,7 +480,62 @@
       "main": [
         [
           {
-            "node": "Search records",
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Enrich site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich site": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
             "type": "main",
             "index": 0
           }
@@ -453,7 +552,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "f76fe339-d080-4434-be68-0d0adc604e51",
+  "versionId": "c6b8aa88-4672-468d-8d14-1f85390ebb33",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "154fdc6bbf1a13008d45076070c0a1b2851b03611b6d4a7a04d5714964550c0b"
